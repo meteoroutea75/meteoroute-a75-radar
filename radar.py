@@ -147,7 +147,7 @@ print("=== FIN PRODUITS HDF5 ===")
 
 
 # ==========================================
-# METEO ROUTE A75 - RADAR V6
+# METEO ROUTE A75 - RADAR V6.3
 # Conversion HDF5 vers PNG transparent
 # ==========================================
 
@@ -167,23 +167,9 @@ print("\n=== GENERATION DES IMAGES RADAR ===")
 sortie = Path("public/radar")
 sortie.mkdir(parents=True, exist_ok=True)
 
-seuils = [
-    0.1, 0.5, 1, 2, 5,
-    10, 20, 30, 50, 100
-]
+seuils = [0.1, 0.2, 0.5, 1, 1.5, 2, 3, 5, 10, 20, 30, 50, 100, 200]
 
-couleurs = [
-    (180, 229, 255),
-    (112, 191, 255),
-    (40, 137, 237),
-    (23, 73, 199),
-    (32, 189, 98),
-    (244, 230, 43),
-    (255, 164, 38),
-    (240, 68, 36),
-    (189, 23, 70),
-    (165, 43, 213)
-]
+couleurs = [(180, 229, 255), (112, 191, 255), (40, 137, 237), (23, 73, 199), (0, 141, 128), (0, 201, 64), (0, 140, 37), (244, 230, 43), (255, 164, 38), (240, 68, 36), (189, 23, 70), (165, 43, 213), (241, 127, 255), (255, 255, 255)]
 
 images = []
 
@@ -347,7 +333,7 @@ with tarfile.open(fichier, "r:gz") as archive:
             date = info["enddate"].decode()
             heure = info["endtime"].decode()
 
-            nom = f"radar_{date}_{heure}.png"
+            nom = f"radar_{date}_{heure}_v63.png"
 
             Image.fromarray(rgba).save(
                 sortie / nom,
@@ -380,6 +366,7 @@ with tarfile.open(fichier, "r:gz") as archive:
 
             images.append({
                 "file": nom,
+                "palette": "v63",
                 "time": horodatage.isoformat(),
                 "bounds": [
                     [lat_min, lon_min],
