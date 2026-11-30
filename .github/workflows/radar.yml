@@ -6,6 +6,12 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: radar-pages
+  cancel-in-progress: false
 
 jobs:
   radar:
@@ -14,31 +20,38 @@ jobs:
 
     steps:
       - name: Recuperation du depot
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Installation de Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Installation des dependances
         run: pip install requests h5py numpy pyproj pillow rasterio
 
-      - name: Telechargement du radar
+      - name: Telechargement et conversion du radar
         env:
           METEOFRANCE_RADAR_API_KEY: ${{ secrets.METEOFRANCE_RADAR_API_KEY }}
         run: python radar.py
 
-      - name: Conservation du fichier radar
-        uses: actions/upload-artifact@v4
-        with:
-          name: radar-meteofrance
-          path: radar/*.tar.gz
-          retention-days: 1
+      - name: Configuration de GitHub Pages
+        uses: actions/configure-pages@v5
 
-      - name: Conservation des images PNG
-        uses: actions/upload-artifact@v4
+      - name: Preparation des images radar
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: radar-images-png
-          path: public/radar/
-          retention-days: 1
+          path: public
+
+  publication:
+    needs: radar
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Publication du radar
+        id: deployment
+        uses: actions/deploy-pages@v4
