@@ -38,6 +38,9 @@ jobs:
       - name: Configuration de GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Preparation de la carte de test
+        run: cp test-radar.html public/index.html
+
       - name: Preparation des images radar
         uses: actions/upload-pages-artifact@v3
         with:
@@ -55,6 +58,3 @@ jobs:
       - name: Publication du radar
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Preparation de la carte de test
-        run: cp test-radar.html public/index.html
