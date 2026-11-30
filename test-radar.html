@@ -306,7 +306,133 @@ play.addEventListener("click", function() {
     }
 });
 
-chargerRadar();
+
+// ==========================================
+// ACTUALISATION AUTOMATIQUE DU RADAR
+// METEO ROUTE A75 - V6
+// ==========================================
+
+let actualisationEnCours = false;
+
+async function actualiserRadar() {
+
+    if (actualisationEnCours) return;
+
+    actualisationEnCours = true;
+
+    try {
+
+        const response = await fetch(
+            BASE + "index.json?t=" + Date.now(),
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        const nouvellesImages = data.images.sort(
+            (a, b) => new Date(a.time) - new Date(b.time)
+        );
+
+        if (!nouvellesImages.length) return;
+
+        const signatureActuelle = frames
+            .map(f => f.file).join("|");
+
+        const nouvelleSignature = nouvellesImages
+            .map(f => f.file).join("|");
+
+        if (signatureActuelle === nouvelleSignature) {
+            return;
+        }
+
+        const heureActuelle = frames[current]?.time;
+
+        const derniereImage =
+            current === frames.length - 1;
+
+        const anciennesCouches = new Map(
+            frames.map((f, i) => [
+                f.file, overlays[i]
+            ])
+        );
+
+        const nouvellesCouches = nouvellesImages.map(
+            frame => {
+
+                if (anciennesCouches.has(frame.file)) {
+                    const layer = anciennesCouches.get(
+                        frame.file
+                    );
+
+                    anciennesCouches.delete(frame.file);
+
+                    return layer;
+                }
+
+                return L.imageOverlay(
+                    BASE + frame.file,
+                    frame.bounds,
+                    {
+                        opacity: 0,
+                        interactive: false
+                    }
+                ).addTo(map);
+            }
+        );
+
+        anciennesCouches.forEach(layer => {
+            map.removeLayer(layer);
+        });
+
+        frames = nouvellesImages;
+        overlays = nouvellesCouches;
+
+        timeline.max = frames.length - 1;
+        timeline.disabled = false;
+        play.disabled = frames.length < 2;
+
+        let index = frames.findIndex(
+            f => f.time === heureActuelle
+        );
+
+        if (
+            timer === null &&
+            (derniereImage || index === -1)
+        ) {
+            index = frames.length - 1;
+        }
+
+        afficher(Math.max(0, index));
+
+        console.log(
+            "Radar actualise :",
+            frames.length,
+            "images disponibles"
+        );
+
+    } catch (error) {
+
+        console.warn(
+            "Actualisation radar impossible :",
+            error.message
+        );
+
+    } finally {
+
+        actualisationEnCours = false;
+    }
+}
+
+// Premier chargement
+actualiserRadar();
+
+// Verification toutes les 60 secondes
+setInterval(actualiserRadar, 60000);
+
 
 </script>
 
