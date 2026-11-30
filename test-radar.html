@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Météo Route A75 - Radar V6</title>
+<title>Météo Route A75 - Radar V6.3</title>
 
 <link rel="stylesheet"
 href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -102,6 +102,10 @@ button {
     margin-top: 12px;
     color: #c8d8e8;
 }
+ .legendGrid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px 2px; margin-top:8px; }
+.legendCell { text-align:center; font-size:9px; }
+.legendSwatch { display:block; height:12px; margin-bottom:3px; }
+#legendVersion { margin-top:5px; font-size:10px; }
 </style>
 </head>
 
@@ -114,7 +118,7 @@ button {
     <h2>MÉTÉO ROUTE A75</h2>
 
     <div class="subtitle">
-        RADAR DES PRÉCIPITATIONS — TEST V6
+        RADAR DES PRÉCIPITATIONS — TEST V6.3
     </div>
 
     <div id="date">Chargement...</div>
@@ -131,32 +135,14 @@ button {
 
     <label>Intensité équivalente (mm/h)</label>
 
-    <div class="legend">
-        <span style="background:#b4e5ff"></span>
-        <span style="background:#70bfff"></span>
-        <span style="background:#2889ed"></span>
-        <span style="background:#1749c7"></span>
-        <span style="background:#20bd62"></span>
-        <span style="background:#f4e62b"></span>
-        <span style="background:#ffa426"></span>
-        <span style="background:#f04424"></span>
-        <span style="background:#bd1746"></span>
-        <span style="background:#a52bd5"></span>
-    </div>
-
-    <div class="values">
-        <span>0,1</span>
-        <span>1</span>
-        <span>5</span>
-        <span>10</span>
-        <span>30</span>
-        <span>100+</span>
-    </div>
+    <div id="legendVersion" class="subtitle"></div>
+    <div id="legend" class="legendGrid"></div>
 
     <div class="source">
         Source : Météo-France<br>
         Résolution native : 500 mètres<br>
-        Images de test — collecte manuelle<br>
+        Historique : jusqu’à 2 heures<br>
+        Vérification des nouveautés toutes les 60 s<br>
         Zones transparentes : pluie faible,
         absente ou données indisponibles.
     </div>
@@ -190,9 +176,31 @@ const dateLabel = document.getElementById("date");
 const timeline = document.getElementById("timeline");
 const play = document.getElementById("play");
 
+const palettes = {"v63": [[0.1, "#b4e5ff"], [0.2, "#70bfff"], [0.5, "#2889ed"], [1, "#1749c7"], [1.5, "#008d80"], [2, "#00c940"], [3, "#008c25"], [5, "#f4e62b"], [10, "#ffa426"], [20, "#f04424"], [30, "#bd1746"], [50, "#a52bd5"], [100, "#f17fff"], [200, "#ffffff"]], "legacy": [[0.1, "#b4e5ff"], [0.5, "#70bfff"], [1, "#2889ed"], [2, "#1749c7"], [5, "#20bd62"], [10, "#f4e62b"], [20, "#ffa426"], [30, "#f04424"], [50, "#bd1746"], [100, "#a52bd5"]]};
+let paletteAffichee = null;
+function afficherLegende(frame) {
+    const version = frame.palette === "v63" ? "v63" : "legacy";
+    if (paletteAffichee === version) return;
+    paletteAffichee = version;
+    document.getElementById("legendVersion").textContent =
+        version === "v63" ? "Palette V6.3 — seuils minimums" : "Image historique — ancienne palette";
+    const legend = document.getElementById("legend");
+    legend.replaceChildren();
+    palettes[version].forEach(([seuil, couleur], i, liste) => {
+        const cell = document.createElement("div");
+        cell.className = "legendCell";
+        const swatch = document.createElement("span");
+        swatch.className = "legendSwatch";
+        swatch.style.backgroundColor = couleur;
+        cell.append(swatch, seuil.toLocaleString("fr-FR") + (i === liste.length - 1 ? "+" : ""));
+        legend.append(cell);
+    });
+}
+
 function afficher(index) {
 
     if (!frames[index]) return;
+    afficherLegende(frames[index]);
 
     overlays.forEach((layer, i) => {
         layer.setOpacity(i === index ? opacity : 0);
