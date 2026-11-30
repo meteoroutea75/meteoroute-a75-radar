@@ -47,3 +47,28 @@ fichier.write_bytes(response.content)
 print("Téléchargement réussi !")
 print("Fichier :", fichier)
 print("Taille :", fichier.stat().st_size, "octets")
+
+
+# Analyse du contenu de l'archive radar
+import tarfile
+
+print("\n=== ANALYSE DE L'ARCHIVE RADAR ===")
+
+with tarfile.open(fichier, "r:gz") as archive:
+    membres = archive.getmembers()
+
+    print("Nombre total d'elements :", len(membres))
+
+    fichiers_hdf5 = [
+        m for m in membres
+        if m.isfile()
+        and m.name.lower().endswith((".h5", ".hdf5"))
+    ]
+
+    print("Nombre de fichiers HDF5 :", len(fichiers_hdf5))
+
+    for membre in membres:
+        if membre.isfile():
+            print(membre.name, "-", membre.size, "octets")
+
+print("=== FIN DE L'ANALYSE ===")
