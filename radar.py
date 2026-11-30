@@ -129,3 +129,241 @@ with tarfile.open(fichier, "r:gz") as archive:
         hdf.visititems(analyser)
 
 print("\n=== FIN DES METADONNEES ===")
+
+
+# ==========================================
+# METEO ROUTE A75 - RADAR V6
+# Conversion HDF5 vers PNG transparent
+# ==========================================
+
+import json
+import numpy as np
+from PIL import Image
+from pyproj import CRS, Transformer
+from rasterio.transform import from_origin, array_bounds
+from rasterio.warp import (
+    calculate_default_transform,
+    reproject,
+    Resampling
+)
+
+print("\n=== GENERATION DES IMAGES RADAR ===")
+
+sortie = Path("public/radar")
+sortie.mkdir(parents=True, exist_ok=True)
+
+seuils = [
+    0.1, 0.5, 1, 2, 5,
+    10, 20, 30, 50, 100
+]
+
+couleurs = [
+    (180, 229, 255),
+    (112, 191, 255),
+    (40, 137, 237),
+    (23, 73, 199),
+    (32, 189, 98),
+    (244, 230, 43),
+    (255, 164, 38),
+    (240, 68, 36),
+    (189, 23, 70),
+    (165, 43, 213)
+]
+
+images = []
+
+with tarfile.open(fichier, "r:gz") as archive:
+
+    selection = sorted(
+        [
+            m for m in archive.getmembers()
+            if m.isfile()
+            and Path(m.name).name.startswith("T_IPRN20_")
+            and m.name.endswith(".h5")
+        ],
+        key=lambda m: m.name
+    )
+
+    for membre in selection:
+
+        contenu = archive.extractfile(membre).read()
+
+        with h5py.File(io.BytesIO(contenu), "r") as hdf:
+
+            brut = hdf["dataset1/data1/data"][:]
+
+            meta = hdf["dataset1/data1/what"].attrs
+            geo = hdf["where"].attrs
+            info = hdf["dataset1/what"].attrs
+
+            gain = float(meta["gain"])
+            offset = float(meta["offset"])
+            nodata = float(meta["nodata"])
+            undetect = float(meta["undetect"])
+
+            # Conversion en intensite equivalente mm/h
+            pluie = brut.astype(np.float32)
+            pluie = (pluie * gain + offset) * 12
+
+            pluie[brut == nodata] = -9999
+            pluie[brut == undetect] = 0
+
+            # Projection originale Meteo-France
+            projection = geo["projdef"].decode().strip()
+
+            crs_source = CRS.from_proj4(projection)
+            crs_cible = CRS.from_epsg(3857)
+
+            transformer = Transformer.from_crs(
+                "EPSG:4326",
+                crs_source,
+                always_xy=True
+            )
+
+            x_ul, y_ul = transformer.transform(
+                float(geo["UL_lon"]),
+                float(geo["UL_lat"])
+            )
+
+            largeur = int(geo["xsize"])
+            hauteur = int(geo["ysize"])
+
+            dx = float(geo["xscale"])
+            dy = float(geo["yscale"])
+
+            transform_source = from_origin(
+                x_ul, y_ul, dx, dy
+            )
+
+            limites = array_bounds(
+                hauteur,
+                largeur,
+                transform_source
+            )
+
+            # Verification des coins de la grille
+            x_lr, y_lr = transformer.transform(
+                float(geo["LR_lon"]),
+                float(geo["LR_lat"])
+            )
+
+            if (
+                abs(x_lr - limites[2]) > dx
+                or abs(y_lr - limites[1]) > dy
+            ):
+                raise RuntimeError(
+                    "Incoherence geographique de la grille"
+                )
+
+            # Reprojection Web Mercator
+            transform_cible, w, h = (
+                calculate_default_transform(
+                    crs_source,
+                    crs_cible,
+                    largeur,
+                    hauteur,
+                    *limites
+                )
+            )
+
+            resultat = np.full(
+                (h, w),
+                -9999,
+                dtype=np.float32
+            )
+
+            reproject(
+                source=pluie,
+                destination=resultat,
+                src_transform=transform_source,
+                src_crs=crs_source,
+                src_nodata=-9999,
+                dst_transform=transform_cible,
+                dst_crs=crs_cible,
+                dst_nodata=-9999,
+                resampling=Resampling.nearest
+            )
+
+            # Application des couleurs
+            rgba = np.zeros(
+                (h, w, 4),
+                dtype=np.uint8
+            )
+
+            for seuil, couleur in zip(
+                seuils, couleurs
+            ):
+                masque = resultat >= seuil
+                rgba[masque] = (*couleur, 255)
+
+            date = info["enddate"].decode()
+            heure = info["endtime"].decode()
+
+            nom = f"radar_{date}_{heure}.png"
+
+            Image.fromarray(rgba).save(
+                sortie / nom,
+                optimize=True
+            )
+
+            # Limites geographiques pour Leaflet
+            west, south, east, north = array_bounds(
+                h, w, transform_cible
+            )
+
+            inverse = Transformer.from_crs(
+                "EPSG:3857",
+                "EPSG:4326",
+                always_xy=True
+            )
+
+            lon_min, lat_min = inverse.transform(
+                west, south
+            )
+
+            lon_max, lat_max = inverse.transform(
+                east, north
+            )
+
+            horodatage = datetime.strptime(
+                date + heure,
+                "%Y%m%d%H%M%S"
+            ).replace(tzinfo=timezone.utc)
+
+            images.append({
+                "file": nom,
+                "time": horodatage.isoformat(),
+                "bounds": [
+                    [lat_min, lon_min],
+                    [lat_max, lon_max]
+                ]
+            })
+
+            print("Image generee :", nom)
+            print("Dimensions PNG :", w, "x", h)
+            print("Intensite maximale :", float(
+                np.max(resultat)
+            ), "mm/h")
+            print("Limites Leaflet :", images[-1]["bounds"])
+            print("Taille PNG :", (
+                sortie / nom
+            ).stat().st_size, "octets")
+
+# Creation de l'index JSON
+
+index = {
+    "source": "Meteo-France",
+    "resolution_native_m": 500,
+    "interval_minutes": 5,
+    "unit": "mm/h",
+    "images": images
+}
+
+(sortie / "index.json").write_text(
+    json.dumps(index, indent=2),
+    encoding="utf-8"
+)
+
+print("Nombre d'images generees :", len(images))
+print("Index JSON genere avec succes")
+print("=== FIN DE LA GENERATION RADAR ===")
