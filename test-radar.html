@@ -1,0 +1,314 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Météo Route A75 - Radar V6</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #17324d;
+}
+
+#map {
+    height: 100vh;
+    width: 100%;
+}
+
+#panel {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    z-index: 1000;
+    width: 270px;
+    max-width: calc(100vw - 65px);
+    background: #17324d;
+    color: white;
+    padding: 16px;
+    border-radius: 8px;
+    box-shadow: 0 3px 15px #0005;
+}
+
+h2 {
+    font-size: 17px;
+    margin: 0 0 8px;
+}
+
+.subtitle {
+    font-size: 12px;
+    color: #c8d8e8;
+}
+
+#date {
+    background: #ffffff15;
+    padding: 10px;
+    margin: 12px 0;
+    text-align: center;
+    font-weight: bold;
+    border-radius: 4px;
+}
+
+label {
+    font-size: 12px;
+    display: block;
+    margin-top: 12px;
+}
+
+input[type=range] {
+    width: 100%;
+}
+
+button {
+    width: 100%;
+    padding: 10px;
+    margin-top: 10px;
+    background: #ffffff;
+    color: #17324d;
+    border: 0;
+    border-radius: 4px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.legend {
+    display: flex;
+    margin-top: 10px;
+}
+
+.legend span {
+    flex: 1;
+    height: 12px;
+}
+
+.values {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    margin-top: 5px;
+}
+
+.source {
+    font-size: 10px;
+    margin-top: 12px;
+    color: #c8d8e8;
+}
+</style>
+</head>
+
+<body>
+
+<div id="map"></div>
+
+<div id="panel">
+
+    <h2>MÉTÉO ROUTE A75</h2>
+
+    <div class="subtitle">
+        RADAR DES PRÉCIPITATIONS — TEST V6
+    </div>
+
+    <div id="date">Chargement...</div>
+
+    <label>Opacité : <span id="opacityValue">85 %</span></label>
+    <input id="opacity" type="range"
+           min="0" max="100" value="85">
+
+    <label>Évolution des précipitations</label>
+    <input id="timeline" type="range"
+           min="0" max="0" value="0" disabled>
+
+    <button id="play" disabled>▶ Lancer l'animation</button>
+
+    <label>Intensité équivalente (mm/h)</label>
+
+    <div class="legend">
+        <span style="background:#b4e5ff"></span>
+        <span style="background:#70bfff"></span>
+        <span style="background:#2889ed"></span>
+        <span style="background:#1749c7"></span>
+        <span style="background:#20bd62"></span>
+        <span style="background:#f4e62b"></span>
+        <span style="background:#ffa426"></span>
+        <span style="background:#f04424"></span>
+        <span style="background:#bd1746"></span>
+        <span style="background:#a52bd5"></span>
+    </div>
+
+    <div class="values">
+        <span>0,1</span>
+        <span>1</span>
+        <span>5</span>
+        <span>10</span>
+        <span>30</span>
+        <span>100+</span>
+    </div>
+
+    <div class="source">
+        Source : Météo-France<br>
+        Résolution native : 500 mètres<br>
+        Images de test — collecte manuelle<br>
+        Zones transparentes : pluie faible,
+        absente ou données indisponibles.
+    </div>
+
+</div>
+
+<script>
+
+const BASE =
+"https://meteoroutea75.github.io/meteoroute-a75-radar/radar/";
+
+const map = L.map("map").setView(
+    [44.85, 3.25], 7
+);
+
+L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19
+    }
+).addTo(map);
+
+let frames = [];
+let overlays = [];
+let current = 0;
+let timer = null;
+let opacity = 0.85;
+
+const dateLabel = document.getElementById("date");
+const timeline = document.getElementById("timeline");
+const play = document.getElementById("play");
+
+function afficher(index) {
+
+    if (!frames[index]) return;
+
+    overlays.forEach((layer, i) => {
+        layer.setOpacity(i === index ? opacity : 0);
+    });
+
+    current = index;
+    timeline.value = index;
+
+    dateLabel.textContent =
+        new Date(frames[index].time)
+        .toLocaleString("fr-FR", {
+            timeZone: "Europe/Paris",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+}
+
+async function chargerRadar() {
+
+    try {
+
+        const response = await fetch(
+            BASE + "index.json",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        frames = data.images.sort(
+            (a, b) => new Date(a.time) - new Date(b.time)
+        );
+
+        if (!frames.length) {
+            throw new Error("Aucune image disponible");
+        }
+
+        overlays = frames.map(frame => {
+
+            const layer = L.imageOverlay(
+                BASE + frame.file,
+                frame.bounds,
+                {
+                    opacity: 0,
+                    interactive: false
+                }
+            );
+
+            layer.on("error", () => {
+                dateLabel.textContent =
+                    "Erreur de chargement PNG";
+            });
+
+            return layer.addTo(map);
+        });
+
+        timeline.max = frames.length - 1;
+        timeline.disabled = false;
+        play.disabled = frames.length < 2;
+
+        afficher(frames.length - 1);
+
+    } catch (error) {
+
+        dateLabel.textContent =
+            "Erreur : " + error.message;
+
+        console.error(error);
+    }
+}
+
+document.getElementById("opacity")
+.addEventListener("input", function() {
+
+    opacity = Number(this.value) / 100;
+
+    document.getElementById("opacityValue")
+        .textContent = this.value + " %";
+
+    afficher(current);
+});
+
+timeline.addEventListener("input", function() {
+    afficher(Number(this.value));
+});
+
+play.addEventListener("click", function() {
+
+    if (timer !== null) {
+
+        clearInterval(timer);
+        timer = null;
+
+        play.textContent = "▶ Lancer l'animation";
+
+    } else {
+
+        afficher(0);
+
+        timer = setInterval(() => {
+            afficher((current + 1) % frames.length);
+        }, 800);
+
+        play.textContent = "⏸ Arrêter l'animation";
+    }
+});
+
+chargerRadar();
+
+</script>
+
+</body>
+</html>
