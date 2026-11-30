@@ -130,6 +130,21 @@ with tarfile.open(fichier, "r:gz") as archive:
 
 print("\n=== FIN DES METADONNEES ===")
 
+print("\n=== PRODUITS HDF5 V6.2 ===")
+with tarfile.open(fichier, "r:gz") as archive:
+    produits = {}
+    for membre in sorted(archive.getmembers(), key=lambda m: m.name):
+        if membre.isfile() and membre.name.endswith(".h5"):
+            produits[Path(membre.name).name.split("_")[1]] = membre
+    for code, membre in sorted(produits.items()):
+        with h5py.File(io.BytesIO(archive.extractfile(membre).read()), "r") as hdf:
+            print(code, membre.name)
+            print("Source :", hdf["what"].attrs.get("source"))
+            print("Dimensions :", hdf["dataset1/data1/data"].shape)
+            print("Produit :", dict(hdf["dataset1/data1/what"].attrs))
+print("=== FIN PRODUITS HDF5 ===")
+
+
 
 # ==========================================
 # METEO ROUTE A75 - RADAR V6
@@ -304,6 +319,18 @@ with tarfile.open(fichier, "r:gz") as archive:
                 dst_nodata=-9999,
                 resampling=Resampling.nearest
             )
+
+            print("\n=== REPROJECTION V6.2 ===")
+            print("Image :", membre.name)
+            for etiquette, tableau in (("Avant", pluie), ("Apres", resultat)):
+                valides = np.isfinite(tableau) & (tableau != -9999)
+                print(etiquette, "dimensions :", tableau.shape)
+                print(etiquette, "pixels valides :", np.count_nonzero(valides))
+                print(etiquette, "pixels positifs :", np.count_nonzero(valides & (tableau > 0)))
+                print(etiquette, "pixels visibles :", np.count_nonzero(valides & (tableau >= seuils[0])))
+                if np.any(valides):
+                    print(etiquette, "maximum mm/h :", float(np.max(tableau[valides])))
+            print("=== FIN REPROJECTION ===")
 
             # Application des couleurs
             rgba = np.zeros(
