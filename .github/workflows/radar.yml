@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
 
       - name: Installation des dependances
-        run: pip install requests
+        run: pip install requests h5py numpy pyproj pillow rasterio
 
       - name: Telechargement du radar
         env:
