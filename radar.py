@@ -367,3 +367,141 @@ index = {
 print("Nombre d'images generees :", len(images))
 print("Index JSON genere avec succes")
 print("=== FIN DE LA GENERATION RADAR ===")
+
+
+# ==========================================
+# METEO ROUTE A75 - HISTORIQUE RADAR 2H
+# ==========================================
+
+from datetime import timedelta
+
+print("\n=== HISTORIQUE RADAR 2 HEURES ===")
+
+BASE_URL = (
+    "https://meteoroutea75.github.io/"
+    "meteoroute-a75-radar/radar/"
+)
+
+index_path = sortie / "index.json"
+
+index = json.loads(
+    index_path.read_text(encoding="utf-8")
+)
+
+historique = {
+    image["time"]: image
+    for image in index["images"]
+}
+
+derniere_date = max(
+    datetime.fromisoformat(image["time"])
+    for image in index["images"]
+)
+
+date_limite = derniere_date - timedelta(hours=2)
+
+# Recuperation de l'ancien historique
+
+response = requests.get(
+    BASE_URL + "index.json",
+    timeout=30,
+    headers={"Cache-Control": "no-cache"}
+)
+
+if response.status_code == 404:
+
+    print("Aucun historique precedent.")
+
+else:
+
+    response.raise_for_status()
+
+    ancien_index = response.json()
+
+    for image in ancien_index["images"]:
+
+        date_image = datetime.fromisoformat(
+            image["time"]
+        )
+
+        if not date_limite <= date_image <= derniere_date:
+            continue
+
+        if image["time"] in historique:
+            continue
+
+        nom = image["file"]
+
+        if Path(nom).name != nom or not nom.endswith(".png"):
+            continue
+
+        destination = sortie / nom
+
+        ancienne_image = requests.get(
+            BASE_URL + nom,
+            timeout=30
+        )
+
+        ancienne_image.raise_for_status()
+
+        if not ancienne_image.content.startswith(
+            b"\x89PNG\r\n\x1a\n"
+        ):
+            raise RuntimeError("Image PNG invalide")
+
+        destination.write_bytes(
+            ancienne_image.content
+        )
+
+        historique[image["time"]] = image
+
+        print("Image conservee :", nom)
+
+# Classement chronologique
+
+images_finales = sorted(
+    historique.values(),
+    key=lambda image: datetime.fromisoformat(
+        image["time"]
+    )
+)
+
+# Maximum 25 images sur deux heures
+
+images_finales = images_finales[-25:]
+
+fichiers_utiles = {
+    image["file"]
+    for image in images_finales
+}
+
+# Suppression des anciennes images
+
+for fichier_png in sortie.glob("*.png"):
+
+    if fichier_png.name not in fichiers_utiles:
+
+        fichier_png.unlink()
+
+        print("Image supprimee :", fichier_png.name)
+
+# Mise a jour de l'index JSON
+
+index["images"] = images_finales
+
+index["history_minutes"] = 120
+
+index["generated_at"] = datetime.now(
+    timezone.utc
+).isoformat()
+
+index_path.write_text(
+    json.dumps(index, indent=2),
+    encoding="utf-8"
+)
+
+print("Nombre total d'images :", len(images_finales))
+print("Premiere image :", images_finales[0]["time"])
+print("Derniere image :", images_finales[-1]["time"])
+
+print("=== FIN HISTORIQUE RADAR ===")
