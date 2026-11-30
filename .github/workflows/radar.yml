@@ -55,3 +55,6 @@ jobs:
       - name: Publication du radar
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Preparation de la carte de test
+        run: cp test-radar.html public/index.html
