@@ -3,6 +3,8 @@ name: Radar Meteo-France A75
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '2,17,32,47 * * * *'
 
 permissions:
   contents: read
