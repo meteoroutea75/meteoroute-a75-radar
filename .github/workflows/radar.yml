@@ -35,3 +35,10 @@ jobs:
           name: radar-meteofrance
           path: radar/*.tar.gz
           retention-days: 1
+
+      - name: Conservation des images PNG
+        uses: actions/upload-artifact@v4
+        with:
+          name: radar-images-png
+          path: public/radar/
+          retention-days: 1
