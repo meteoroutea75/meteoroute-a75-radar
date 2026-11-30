@@ -72,3 +72,60 @@ with tarfile.open(fichier, "r:gz") as archive:
             print(membre.name, "-", membre.size, "octets")
 
 print("=== FIN DE L'ANALYSE ===")
+
+
+# Analyse scientifique du radar HDF5
+
+import h5py
+import io
+
+print("\n=== METADONNEES DU RADAR ===")
+
+with tarfile.open(fichier, "r:gz") as archive:
+
+    selection = sorted(
+        [
+            m for m in archive.getmembers()
+            if m.isfile()
+            and Path(m.name).name.startswith("T_IPRN20_")
+            and m.name.endswith(".h5")
+        ],
+        key=lambda m: m.name
+    )
+
+    if not selection:
+        raise RuntimeError("Aucun fichier IPRN20 trouve.")
+
+    print("Images radar disponibles :", len(selection))
+
+    for membre in selection:
+        print("Image :", membre.name)
+
+    # Selection de l'image la plus recente
+    dernier = selection[-1]
+
+    print("\nImage selectionnee :", dernier.name)
+
+    contenu = archive.extractfile(dernier).read()
+
+    with h5py.File(io.BytesIO(contenu), "r") as hdf:
+
+        print("\n--- ATTRIBUTS RACINE ---")
+
+        for cle, valeur in hdf.attrs.items():
+            print(cle, ":", valeur)
+
+        def analyser(nom, objet):
+
+            print("\nELEMENT :", nom)
+
+            if isinstance(objet, h5py.Dataset):
+                print("Dimensions :", objet.shape)
+                print("Type :", objet.dtype)
+
+            for cle, valeur in objet.attrs.items():
+                print(cle, ":", valeur)
+
+        hdf.visititems(analyser)
+
+print("\n=== FIN DES METADONNEES ===")
