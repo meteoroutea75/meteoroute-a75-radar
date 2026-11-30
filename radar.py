@@ -208,6 +208,56 @@ with tarfile.open(fichier, "r:gz") as archive:
             pluie[brut == nodata] = -9999
             pluie[brut == undetect] = 0
 
+# Diagnostic de la sensibilite du radar
+
+print("\n=== DIAGNOSTIC RADAR V6.1 ===")
+
+print("Metadonnees :", dict(meta))
+print("Informations produit :", dict(info))
+
+print("Gain :", gain)
+print("Offset :", offset)
+print("Nodata :", nodata)
+print("Undetect :", undetect)
+
+valides = (
+    (brut != nodata)
+    & (brut != undetect)
+    & np.isfinite(pluie)
+)
+
+positives = pluie[valides & (pluie > 0)]
+
+if positives.size:
+    print("Intensite minimale positive :", 
+          float(np.min(positives)), "mm/h")
+
+    print("Intensite maximale :", 
+          float(np.max(positives)), "mm/h")
+
+    print("Pixels entre 0 et 0.05 mm/h :",
+          np.count_nonzero(positives < 0.05))
+
+    print("Pixels entre 0.05 et 0.1 mm/h :",
+          np.count_nonzero(
+              (positives >= 0.05)
+              & (positives < 0.1)
+          ))
+
+    print("Pixels entre 0.1 et 0.5 mm/h :",
+          np.count_nonzero(
+              (positives >= 0.1)
+              & (positives < 0.5)
+          ))
+
+    print("Pixels avec precipitation :",
+          positives.size)
+
+else:
+    print("Aucune precipitation positive.")
+
+print("=== FIN DIAGNOSTIC RADAR ===\n")
+            
             # Projection originale Meteo-France
             projection = geo["projdef"].decode().strip()
 
